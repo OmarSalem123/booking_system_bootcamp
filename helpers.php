@@ -165,3 +165,43 @@ function requireRole($pdo, $role) {
 
     return $user;
 }
+
+function isNumberBetween($value, $min, $max) {
+    return filter_var($value, FILTER_VALIDATE_INT) !== false && $value >= $min && $value <= $max; 
+}
+
+function validateDoctor($pdo, $data) {
+    $fee = getValue($data, "fee");
+    $mins = getValue($data, "appointment_mins");
+    $departmentId = getValue($data, "department_id");
+    $bio = getValue($data, "bio");
+
+    if(!is_numeric($fee) || $fee < 0 || $fee > 2000) {
+        sendResponse(400, ["message" => "Consultation fee must be a number between 0 to 2000"]);
+    }
+
+    if(!isNumberBetween($mins, 10, 240)) {
+        sendResponse(404, ["message" => "Appointment minutes must be between 10 and 240"]);
+    }
+
+    $stmt = $pdo->prepare("SELECT id from departments WHERE id = ?");
+    $stmt->execute([$departmentId]);
+    $department = $stmt->fetch();
+
+    if(!$department) {
+        sendResponse(404, ["message" => "Department not found"]);
+    }
+
+    return [
+        "department_id" => $department["id"],
+        "bio" => $bio,
+        "fee" => $fee,
+        "appointment_mins" => $mins
+    ];
+}
+
+function lockDoctor($pdo, $doctorId) {
+    $stmt = $pdo->prepare("SELECT id FROM doctors WHERE id = ? FOR UPDATE");
+    $stmt->execute([$doctorId]);
+    $stmt->fetch();
+}
