@@ -25,7 +25,7 @@ function getLoggedInUser($pdo) {
     $authHeader = $headers["Authorization" ?? ""];
     $token = str_replace("Bearer ", "", $authHeader);
 
-    $stmt = $pdo->prepare("SELECT * FROM users WHERE token = ?");
+    $stmt = $pdo->prepare("SELECT * FROM users WHERE token = ? AND token_expires_at > NOW()");
     $stmt->execute([$token]);
     $user = $stmt->fetch();
 
@@ -34,4 +34,124 @@ function getLoggedInUser($pdo) {
     }
 
     return $user;
+}
+
+function getValue($data, $key){
+    $value = $data[$key] ?? "";
+
+    return is_array($value) ? "" : trim($value);
+}
+function createUser($pdo, $data, $role) {
+    $name = getValue($data, "name");
+    $email = getValue($data, "email");
+    $phone = getValue($data, "phone");
+    $password = getValue($data, "password");
+
+    if($name === "" || $email === "" || $password === "") {
+        sendResponse(400, ["message" => "Name, email and password are required"]);
+    }
+
+    if(!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        sendResponse(400, ["message" => "email not valid"]);
+    }
+
+    if(strlen($password) < 8) {
+        sendResponse(400, ["message" => "Password must be at least 8 charcters"]);
+    }
+
+    $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ?");
+    $stmt->execute([$email]);
+
+    if($stmt->fetch()){
+        sendResponse(400, ["message" => "email already in registered"]);
+    }
+
+    $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+
+    $stmt = $pdo->prepare("INSERT INTO users (name, email, phone, password, role) VALUES (?, ?, ?, ?, ?)");
+    $stmt->execute([$name, $email, $phone, $hashedPassword, $role]);
+
+    return (int) $pdo->lastInsertId();
+}
+
+function findDoctor ($pdo, $id) {
+    $stmt = $pdo->prepare(
+        "SELECT doctors.*, users.name, departments.name AS department
+        FROM doctors
+        JOIN users ON users.id = doctors.user_id
+        JOIN departments ON departments.id = doctors.department_id
+        WHERE doctors.id = ? AND doctors.is_active = 1"
+    );
+
+    $stmt->execute([$id]);
+    $doctor = $stmt->fetch();
+
+    if(!$doctor){
+        sendResponse(404, ["message" => "Doctor Not Found"]);
+    }
+    return $doctor;
+}
+
+function findAppointment($pdo, $id) {
+    $stmt = $pdo->prepare("SELECT * FROM appointments WHERE id = ?");
+    $stmt->execute([$id]);
+    $appointment = $stmt->fetch();
+
+    if(!$appointment){
+        sendResponse(404, ["message" => "Appointment Not Found"]);
+    }
+
+    return $appointment;
+}
+
+function getAvailableTimes($pdo, $doctor, $date) {
+    $stmt = $pdo->prepare("SELECT * FROM doctor_schedules WHERE doctor_id = ? AND day = ?");
+    $stmt->execute([$doctor["id"], date("1", strtotime($date))]);
+    $schedule = $stmt->fetch();
+
+    if(!$schedule){
+        return [];
+    }
+    
+    $stmt = $pdo->prepare(
+        "SELECT start_time, end_time FROM appointments WHERE doctor_id = ? AND appointment_date = ? AND status != 'cancelled'"
+    );
+    $stmt->execute([$doctor["id"], $date]);
+    $appointments = $stmt->fetchAll();
+
+    $availableTimes = [];
+    $durationInSeconds = $doctor["appointment_mins"] * 60;
+    $start = strtotime($date . " " . $schedule["start_time"]);
+    $end = strtotime($date . " " . $schedule["end_time"]);
+
+    while($start + $durationInSeconds <= $end) {
+        $end = $start + $durationInSeconds;
+
+        $isFree = $start > time();
+        
+        foreach($appointments as $appo) {
+            $bookedStart = strtotime($date . " " . $appo["start_time"]);
+            $bookedEnd = strtotime($date . " " . $appo["end_time"]);
+
+            if($start < $bookedEnd && $end > $bookedStart) {
+                $isFree = false;
+            }
+        }
+
+        if($isFree) {
+            $availableTimes[] = date("H:i", $start);
+        }
+
+        $start = $end;
+    }
+
+    return $availableTimes;
+}
+
+function validateDate($date) {
+    $parsedDate = DateTime::createFromFormat("Y-m-d", $date);
+
+    if(!$parsedDate || $parsedDate->format("Y-m-d") !== $date) {
+        sendResponse(400, ["message" => "Date must be look like 2027-01-30"]);
+    }
 }

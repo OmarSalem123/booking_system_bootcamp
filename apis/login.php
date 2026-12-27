@@ -23,7 +23,7 @@ if(!$user || !password_verify($password, $user["password"])){
 
 $token = bin2hex(random_bytes(32));
 
-$stmt = $pdo->prepare("UPDATE users SET token = ? WHERE id = ?");
+$stmt = $pdo->prepare("UPDATE users SET token = ?, token_expires_at = NOW() + INTERVAL 1 DAY WHERE id = ?");
 $stmt->execute([$token, $user["id"]]);
 
 sendResponse(200, ["message" => "Login successfully", "token" => $token]);

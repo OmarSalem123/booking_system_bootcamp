@@ -1,7 +1,7 @@
 <?php 
 
 $host = "localhost";
-$dbname = "auth";
+$dbname = "clinic_booking_system";
 $user = "root";
 $pass = "";
 
