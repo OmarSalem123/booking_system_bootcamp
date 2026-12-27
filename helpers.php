@@ -22,7 +22,7 @@ function getInput() {
 
 function getLoggedInUser($pdo) {
     $headers = getallheaders();
-    $authHeader = $headers["Authorization" ?? ""];
+    $authHeader = $headers["Authorization"] ?? "";
     $token = str_replace("Bearer ", "", $authHeader);
 
     $stmt = $pdo->prepare("SELECT * FROM users WHERE token = ? AND token_expires_at > NOW()");
@@ -106,7 +106,7 @@ function findAppointment($pdo, $id) {
 
 function getAvailableTimes($pdo, $doctor, $date) {
     $stmt = $pdo->prepare("SELECT * FROM doctor_schedules WHERE doctor_id = ? AND day = ?");
-    $stmt->execute([$doctor["id"], date("1", strtotime($date))]);
+    $stmt->execute([$doctor["id"], date("l", strtotime($date))]);
     $schedule = $stmt->fetch();
 
     if(!$schedule){
@@ -125,7 +125,7 @@ function getAvailableTimes($pdo, $doctor, $date) {
     $end = strtotime($date . " " . $schedule["end_time"]);
 
     while($start + $durationInSeconds <= $end) {
-        $end = $start + $durationInSeconds;
+        $endSlot = $start + $durationInSeconds;
 
         $isFree = $start > time();
         
@@ -133,7 +133,7 @@ function getAvailableTimes($pdo, $doctor, $date) {
             $bookedStart = strtotime($date . " " . $appo["start_time"]);
             $bookedEnd = strtotime($date . " " . $appo["end_time"]);
 
-            if($start < $bookedEnd && $end > $bookedStart) {
+            if($start < $bookedEnd && $endSlot > $bookedStart) {
                 $isFree = false;
             }
         }
@@ -142,7 +142,7 @@ function getAvailableTimes($pdo, $doctor, $date) {
             $availableTimes[] = date("H:i", $start);
         }
 
-        $start = $end;
+        $start = $endSlot;
     }
 
     return $availableTimes;
@@ -154,4 +154,14 @@ function validateDate($date) {
     if(!$parsedDate || $parsedDate->format("Y-m-d") !== $date) {
         sendResponse(400, ["message" => "Date must be look like 2027-01-30"]);
     }
+}
+
+function requireRole($pdo, $role) {
+    $user = getLoggedInUser($pdo);
+
+    if($user["role"] !== $role) {
+        sendResponse(403, ["message" => "Only a $role can do this"]);
+    }
+
+    return $user;
 }

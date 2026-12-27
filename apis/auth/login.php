@@ -1,15 +1,15 @@
 <?php
 
-require "../database.php";
-require "../helpers.php";
+require "../../database.php";
+require "../../helpers.php";
 
 allowMethod("POST");
 
 $data = getInput();
-$email = trim($data["email"] ?? "");
+$email = getValue($data, "email");
 $password = $data["password"] ?? "";
 
-if($email === "" || $password === "") {
+if($email === "" || $password === "" || !is_string($password)) {
     sendResponse(400, ["message" => "Email and password are required"]);
 }
 

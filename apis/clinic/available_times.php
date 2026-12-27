@@ -1,7 +1,7 @@
 <?php
 
-require "../database.php";
-require "../helpers.php";
+require "../../database.php";
+require "../../helpers.php";
 
 allowMethod("GET");
 
