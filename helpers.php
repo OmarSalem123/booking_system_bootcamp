@@ -205,3 +205,25 @@ function lockDoctor($pdo, $doctorId) {
     $stmt->execute([$doctorId]);
     $stmt->fetch();
 }
+
+function getLoggdedInDoctor($pdo) {
+    $user = requireRole($pdo, "doctor");
+
+    $stmt = $pdo->prepare("SELECT * FROM doctors WHERE user_id = ? AND is_active = 1");
+    $stmt->execute([$user["id"]]);
+    $doctor = $stmt->fetch();
+
+    if(!$doctor) {
+        sendResponse(403, ["message" => "This doctor account is not active"]);
+    }
+
+    return $doctor;
+}
+
+function validateTime($time) {
+    $parsedTime = DateTime::createFromFormat("H:i", $time);
+
+    if(!$parsedTime || $parsedTime->format("H:i") !== $time){
+        sendResponse(400, ["message" => "time must look like 09:30"]);
+    }
+}
